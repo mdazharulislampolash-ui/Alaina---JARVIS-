@@ -4,6 +4,22 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URL
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import java.io.OutputStreamWriter
+import javax.net.ssl.HttpsURLConnection
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -183,28 +199,123 @@ private fun StoryHome(modifier: Modifier = Modifier) {
     }
 }
 
+private object SecureKeyStore {
+    private const val ALIAS = "alaina_api_secret"
+    private const val PREFS = "alaina_settings"
+    private fun key(): SecretKey {
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+    fun save(context: Context, secret: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (secret.isBlank()) { prefs.edit().remove("secret").apply(); return }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(secret.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString("secret", Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)).apply()
+    }
+    fun read(context: Context): String = try {
+        val packed = Base64.decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("secret", "") ?: "", Base64.NO_WRAP)
+        if (packed.size < 13) return ""
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+    } catch (_: Exception) { "" }
+}
+
+private fun askOnline(endpoint: String, model: String, apiKey: String, prompt: String): String {
+    require(endpoint.startsWith("https://")) { "নিরাপত্তার জন্য HTTPS ঠিকানা ব্যবহার করুন।" }
+    val connection = (URL(endpoint).openConnection() as HttpsURLConnection).apply {
+        requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000; doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+        setRequestProperty("Authorization", "Bearer $apiKey")
+    }
+    try {
+        val body = JSONObject().put("model", model)
+            .put("messages", JSONArray()
+                .put(JSONObject().put("role", "system").put("content", "You are Alaina, a helpful Bengali family assistant. Reply clearly in Bengali. For medical, legal or financial issues, give general information and encourage qualified help; never claim certainty."))
+                .put(JSONObject().put("role", "user").put("content", prompt)))
+            .put("temperature", 0.5)
+        OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+        val response = (if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream)
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        if (connection.responseCode !in 200..299) {
+            val detail = try { JSONObject(response).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+            throw IllegalStateException(detail?.takeIf { it.isNotBlank() } ?: "সার্ভার উত্তর দেয়নি (${connection.responseCode})")
+        }
+        return JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim()
+    } finally { connection.disconnect() }
+}
+
 @Composable
 private fun AssistantHome(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("alaina_settings", Context.MODE_PRIVATE) }
+    val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("আসসালামু আলাইকুম! আমি আলাইনা। সাধারণ কিছু বিষয়ে সাহায্য করতে পারি। তবে এই সংস্করণে ইন্টারনেটভিত্তিক AI এখনো যুক্ত হয়নি।") }
+    var answer by remember { mutableStateOf("আসসালামু আলাইকুম! আমি আলাইনা। অনলাইন AI চালাতে অভিভাবক সেটিংসে API তথ্য দিন। ইন্টারনেট না থাকলেও সীমিত অফলাইন সহায়তা পাবেন।") }
+    var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions") ?: "") }
+    var model by remember { mutableStateOf(prefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini") }
+    var apiKey by remember { mutableStateOf(SecureKeyStore.read(ctx)) }
+    var showSettings by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
-        Header("পরিবারের সহকারী 🤖", "বাংলায় লিখুন—আমি পরিচিত কিছু বিষয়ে উত্তর দিতে পারি")
+        Row(Modifier.fillMaxWidth().background(Pale).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("পরিবারের সহকারী 🤖", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(if (apiKey.isBlank()) "অফলাইন সহকারী সক্রিয়" else "অনলাইন AI সেটআপ করা আছে", color = Color.Gray, fontSize = 12.sp)
+            }
+            IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "সেটিংস", tint = Purple) }
+        }
         Column(Modifier.weight(1f).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Text(answer, Modifier.padding(16.dp), color = Ink, lineHeight = 22.sp)
             }
-            Text("নোট: এটি এখনো পূর্ণ AI চ্যাট নয়। জটিল বা নতুন তথ্যের জন্য লাইভ AI সার্ভার সংযোগ প্রয়োজন।", color = Color.Gray, fontSize = 12.sp)
+            if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
         }
-        Row(Modifier.fillMaxWidth().background(Color.White).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Color.White).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text("এখানে লিখুন...") }, shape = RoundedCornerShape(16.dp), maxLines = 3)
-            IconButton(onClick = {
-                if (message.isNotBlank()) {
-                    answer = localReply(message.trim())
+            IconButton(enabled = !busy, onClick = {
+                val q = message.trim()
+                if (q.isNotEmpty()) {
                     message = ""
+                    if (apiKey.isNotBlank()) {
+                        busy = true
+                        scope.launch {
+                            answer = try { withContext(Dispatchers.IO) { askOnline(endpoint, model, apiKey, q) } }
+                            catch (e: Exception) { "অনলাইন AI পাওয়া যায়নি: ${e.message ?: "সংযোগ সমস্যা"}\n\nঅফলাইন উত্তর: ${localReply(q)}" }
+                            busy = false
+                        }
+                    } else answer = localReply(q)
                 }
-            }) { Icon(Icons.Default.Send, contentDescription = "পাঠান", tint = Purple) }
+            }) { Icon(Icons.Default.Send, "পাঠান", tint = Purple) }
         }
+    }
+    if (showSettings) {
+        AlertDialog(onDismissRequest = { showSettings = false },
+            title = { Text("অভিভাবক সেটিংস") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("OpenAI-compatible HTTPS API তথ্য দিন। API ব্যবহারকারীর নিজস্ব খরচ/নীতির অধীন।", fontSize = 12.sp, color = Color.Gray)
+                    OutlinedTextField(endpoint, { endpoint = it }, label = { Text("API URL") }, singleLine = true)
+                    OutlinedTextField(model, { model = it }, label = { Text("মডেল") }, singleLine = true)
+                    OutlinedTextField(apiKey, { apiKey = it }, label = { Text("API key") }, singleLine = true)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                prefs.edit().putString("endpoint", endpoint.trim()).putString("model", model.trim()).apply()
+                SecureKeyStore.save(ctx, apiKey.trim())
+                showSettings = false
+                answer = if (apiKey.isBlank()) "API key মুছে ফেলা হয়েছে। এখন অফলাইন সহায়তা চালু।" else "সেটিংস নিরাপদে সংরক্ষণ করা হয়েছে। এখন অনলাইন AI ব্যবহার করতে পারবেন।"
+            }) { Text("সংরক্ষণ") } },
+            dismissButton = { TextButton(onClick = { showSettings = false }) { Text("বাতিল") } },
+            containerColor = Color.White)
     }
 }
 
@@ -214,6 +325,9 @@ private fun localReply(question: String): String {
         q.contains("আসসালামু") || q.contains("সালাম") -> "ওয়ালাইকুম আসসালাম! আপনাকে স্বাগতম। কী বিষয়ে সাহায্য দরকার?"
         q.contains("সময়") || q.contains("কয়টা") -> "আমি এখন আপনার ফোনের স্থানীয় সময় সরাসরি পড়তে পারি না। ফোনের ঘড়ি দেখুন।"
         q.contains("গল্প") -> "গল্পের ট্যাবে আলাইনার জন্য কয়েকটি ছোট শিক্ষণীয় গল্প আছে। একটি গল্পে চাপ দিলে পুরো গল্প পড়তে পারবেন।"
+        q.contains("ইন্টারনেট") || q.contains("ওয়াইফাই") -> "অনলাইন AI চালাতে স্থিতিশীল ইন্টারনেট এবং অভিভাবক সেটিংসে API তথ্য প্রয়োজন। ইন্টারনেট না থাকলে সীমিত অফলাইন উত্তর কাজ করবে।"
+        q.contains("শিশু") || q.contains("ভিডিও") -> "শিশুদের জন্য YouTube Kids-এর Approved content only চালু রাখুন এবং প্রতিটি ভিডিও অভিভাবক আগে যাচাই করুন। সাধারণ YouTube সার্চের ফলাফল সম্পূর্ণ যাচাইকৃত নয়।"
+        q.contains("জরুরি") || q.contains("বিপদ") -> "তাৎক্ষণিক বিপদে স্থানীয় জরুরি সেবা বা কাছের বিশ্বস্ত ব্যক্তির সাহায্য নিন।"
         q.contains("আলাইনা") -> "আলাইনার শেখা, গল্প ও বয়স-উপযোগী আনন্দের জন্য নিচের আলাইনা ট্যাবটি ব্যবহার করুন। ভিডিও চালানোর আগে অভিভাবক দেখে নেবেন।"
         q.contains("ধন্যবাদ") -> "আপনাকেও ধন্যবাদ! আবার প্রয়োজন হলে লিখবেন।"
         else -> "আপনার প্রশ্নটি পেয়েছি: “$question”। এই সংস্করণে এখনো লাইভ AI সংযোগ নেই, তাই নির্ভরযোগ্য উত্তর তৈরি করতে পারছি না। পূর্ণ AI সুবিধার জন্য নিরাপদ সার্ভার সংযোগ স্থাপন করতে হবে।"
