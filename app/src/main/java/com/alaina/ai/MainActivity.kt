@@ -267,15 +267,41 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
     var apiKey by remember { mutableStateOf(SecureKeyStore.read(ctx)) }
     var showSettings by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var offlineReady by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableIntStateOf(0) }
+    var offlineStatus by remember { mutableStateOf("অফলাইন AI মডেল ডাউনলোড করা হয়নি") }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Pale).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("পরিবারের সহকারী 🤖", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(if (apiKey.isBlank()) "সীমিত অফলাইন সহায়তা সক্রিয়" else "অনলাইন AI সেটআপ করা আছে", color = Color.Gray, fontSize = 12.sp)
+                Text(if (apiKey.isNotBlank()) "অনলাইন AI সেটআপ করা আছে" else if (offlineReady) "সম্পূর্ণ অফলাইন AI চালু" else "সীমিত অফলাইন সহায়তা সক্রিয়", color = Color.Gray, fontSize = 12.sp)
             }
             IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "সেটিংস", tint = Purple) }
         }
         Column(Modifier.weight(1f).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("অফলাইন AI • Qwen3 0.6B", fontWeight = FontWeight.Bold, color = Ink)
+                    Text(offlineStatus, color = Color.Gray, fontSize = 12.sp)
+                    if (modelProgress in 1..99) LinearProgressIndicator(progress = { modelProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = !busy && modelProgress == 0 && !offlineReady, onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                OfflineAssistant.download(ctx) { modelProgress = it }
+                                offlineStatus = "মডেল ডাউনলোড সম্পন্ন—চালু করা হচ্ছে"
+                                OfflineAssistant.load(ctx)
+                                offlineReady = true
+                                offlineStatus = "অফলাইন AI প্রস্তুত—ইন্টারনেট ছাড়াই চলবে"
+                            } catch (e: Exception) {
+                                offlineStatus = "সমস্যা: " + (e.message ?: "ডাউনলোড/লোড ব্যর্থ")
+                                modelProgress = 0
+                            } finally { busy = false }
+                        }
+                    }) { Text(if (modelProgress > 0) "ডাউনলোড হচ্ছে" else "অফলাইন AI চালু করুন") }
+                    Text("প্রথমবার প্রায় ৩৩০ MB ডাউনলোড হবে। এরপর উত্তর ফোনেই তৈরি হবে।", color = Color.Gray, fontSize = 11.sp)
+                }
+            }
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Text(answer, Modifier.padding(16.dp), color = Ink, lineHeight = 22.sp)
             }
@@ -293,6 +319,13 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
                         scope.launch {
                             answer = try { withContext(Dispatchers.IO) { askOnline(endpoint, model, apiKey, q) } }
                             catch (e: Exception) { "অনলাইন AI পাওয়া যায়নি: ${e.message ?: "সংযোগ সমস্যা"}\n\nঅফলাইন উত্তর: ${localReply(q)}" }
+                            busy = false
+                        }
+                    } else if (offlineReady) {
+                        busy = true
+                        scope.launch {
+                            answer = try { OfflineAssistant.reply(ctx, q) }
+                            catch (e: Exception) { "অফলাইন AI-তে সমস্যা: " + (e.message ?: "আবার চেষ্টা করুন") }
                             busy = false
                         }
                     } else answer = localReply(q)
