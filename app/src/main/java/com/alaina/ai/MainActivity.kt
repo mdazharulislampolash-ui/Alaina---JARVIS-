@@ -115,10 +115,10 @@ private fun ChildHome(modifier: Modifier = Modifier) {
     var pendingResource by remember { mutableStateOf<ChildResource?>(null) }
     val resources = listOf(
         ChildResource("নিরাপদ শিশুতোষ ভিডিও", "YouTube Kids খুলুন", "🎈", "https://www.youtubekids.com/"),
-        ChildResource("বাংলা ছড়া ও গান", "বাংলা ছড়া, বর্ণ ও শিশুতোষ গান", "🎵", "https://www.youtube.com/results?search_query=বাংলা+শিশুদের+ছড়া+নিরাপদ"),
-        ChildResource("ইংরেজি শেখা", "ABC, সংখ্যা ও সহজ শব্দ", "🔤", "https://www.youtube.com/results?search_query=English+learning+for+preschool+kids"),
-        ChildResource("বিজ্ঞান ও প্রকৃতি", "প্রকৃতি, প্রাণী ও সহজ বিজ্ঞান", "🌱", "https://www.youtube.com/results?search_query=science+for+preschool+kids"),
-        ChildResource("আঁকাআঁকি ও হাতের কাজ", "রং, ছবি আঁকা ও সহজ craft", "🎨", "https://www.youtube.com/results?search_query=drawing+and+craft+for+preschool+kids")
+        ChildResource("বাংলা ছড়া ও গান", "অভিভাবক যাচাই করে চালাবেন", "🎵", "https://www.youtubekids.com/"),
+        ChildResource("ইংরেজি শেখা", "British Council-এর শিশুদের শেখার পাতা", "🔤", "https://learnenglishkids.britishcouncil.org/"),
+        ChildResource("বিজ্ঞান ও প্রকৃতি", "NASA Climate Kids—প্রকৃতি ও বিজ্ঞান", "🌱", "https://climatekids.nasa.gov/"),
+        ChildResource("আঁকাআঁকি ও হাতের কাজ", "Khan Academy Kids-এর শেখার কার্যক্রম", "🎨", "https://learn.khanacademy.org/khan-academy-kids/")
     )
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 20.dp)) {
         item { Header("হ্যালো, আলাইনা! 🌸", "শেখা, গল্প আর আনন্দের ছোট্ট জগৎ") }
@@ -129,7 +129,7 @@ private fun ChildHome(modifier: Modifier = Modifier) {
         }
         item {
             Card(Modifier.fillMaxWidth().padding(16.dp), colors = CardDefaults.cardColors(containerColor = Pale)) {
-                Text("অভিভাবকের জন্য: ভিডিও চালানোর আগে নিজে দেখে নিন। সম্ভব হলে YouTube Kids-এ Approved content only / বয়স-উপযোগী parental controls ব্যবহার করুন। সাধারণ YouTube সার্চে অনুপযুক্ত ভিডিও আসতে পারে।",
+                Text("অভিভাবকের জন্য: বাইরের সব কনটেন্ট এই অ্যাপ নিজে যাচাই করতে পারে না। YouTube Kids-এ Approved content only চালু রাখুন, সার্চ বন্ধ রাখুন এবং প্রতিটি লিংক অভিভাবক আগে খুলে যাচাই করুন।",
                     Modifier.padding(16.dp), color = Ink, fontSize = 12.sp)
             }
         }
