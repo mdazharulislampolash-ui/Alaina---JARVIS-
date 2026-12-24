@@ -8,6 +8,9 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,6 +21,7 @@ object LocalOfflineAI {
     private const val MODEL_URL = "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B.litertlm"
     private const val MODEL_SIZE = 613722264L
     private const val MODEL_SHA256 = "c5f39b4191926786c3e6668b62af4d6eb15248dfc7a5348252a9b406f33f2108"
+    private val modelDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
 
@@ -83,7 +87,7 @@ object LocalOfflineAI {
         initialize(context)
     }
 
-    suspend fun initialize(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun initialize(context: Context) = withContext(modelDispatcher) {
         if (conversation != null) return@withContext
         val file = modelFile(context)
         check(file.isFile && file.length() == MODEL_SIZE) { "আগে অফলাইন AI মডেল ডাউনলোড করুন।" }
@@ -92,33 +96,35 @@ object LocalOfflineAI {
             backend = Backend.CPU(),
             cacheDir = context.cacheDir.absolutePath
         ))
+        // Store only after initialize() has returned successfully.
+        newEngine.initialize()
+        engine = newEngine
         try {
-            newEngine.initialize()
             val config = ConversationConfig(
                 systemInstruction = com.google.ai.edge.litertlm.Contents.of(
                     "You are Alaina, a helpful and safe Bengali family assistant. Reply in clear natural Bengali. Keep answers concise and age-appropriate when discussing children. You are offline: do not claim to know live news, current weather, or current prices. For medical, legal, and financial topics provide general information, not a definitive professional decision."
-                ),
-                maxOutputToken = 512
+                )
             )
-            val newConversation = newEngine.createConversation(config)
-            engine = newEngine
-            conversation = newConversation
+            conversation = newEngine.createConversation(config)
         } catch (t: Throwable) {
             newEngine.close()
+            engine = null
             throw t
         }
     }
 
-    suspend fun ask(context: Context, prompt: String): String = withContext(Dispatchers.IO) {
+    suspend fun ask(context: Context, prompt: String): String = withContext(modelDispatcher) {
         if (conversation == null) initialize(context)
         val active = conversation ?: error("অফলাইন AI চালু হয়নি।")
-        active.sendMessage(prompt).text.trim().ifBlank { "অফলাইন AI উত্তর তৈরি করতে পারেনি। আবার চেষ্টা করুন।" }
+        val reply = StringBuilder()
+        active.sendMessageAsync(prompt).collect { chunk -> reply.append(chunk.toString()) }
+        reply.toString().trim().ifBlank { "অফলাইন AI উত্তর তৈরি করতে পারেনি। আবার চেষ্টা করুন।" }
     }
 
-    fun close() {
-        try { conversation?.close() } catch (_: Exception) {}
-        try { engine?.close() } catch (_: Exception) {}
+    suspend fun close() = withContext(modelDispatcher) {
+        conversation?.close()
         conversation = null
+        engine?.close()
         engine = null
     }
 }
