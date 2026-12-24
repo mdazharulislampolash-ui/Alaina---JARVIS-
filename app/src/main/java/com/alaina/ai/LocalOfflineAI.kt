@@ -112,7 +112,7 @@ object LocalOfflineAI {
     suspend fun ask(context: Context, prompt: String): String = withContext(Dispatchers.IO) {
         if (conversation == null) initialize(context)
         val active = conversation ?: error("অফলাইন AI চালু হয়নি।")
-        active.sendMessage(prompt).toString().trim().ifBlank { "অফলাইন AI উত্তর তৈরি করতে পারেনি। আবার চেষ্টা করুন।" }
+        active.sendMessage(prompt).text.trim().ifBlank { "অফলাইন AI উত্তর তৈরি করতে পারেনি। আবার চেষ্টা করুন।" }
     }
 
     fun close() {
