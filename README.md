@@ -6,15 +6,15 @@ A Bengali-first Android family companion app.
 - Child learning area with parent-confirmation before opening external resources.
 - External learning destinations: YouTube Kids, British Council LearnEnglish Kids, NASA Climate Kids, and Khan Academy Kids.
 - Eight Bengali educational stories.
-- Online family assistant using an OpenAI-compatible HTTPS chat-completions endpoint. The user supplies their own API endpoint, model and API key in parent settings; the key is encrypted at rest with Android Keystore.
-- Offline keyword-based Bengali help for common topics. This is a limited fallback, not an on-device large language model.
+- Online family assistant with a guided Google AI Studio / Gemini API-key setup and OpenAI-compatible HTTPS chat-completions endpoint. The user must create and paste their own key; it is encrypted at rest with Android Keystore.
+- Limited offline keyword-based Bengali help for common topics. This is not a full offline AI model; no on-device LLM runtime or model is included.
 
 ## Build
 GitHub Actions builds the debug APK on pushes to main. The artifact is for installation/testing, not a signed production release.
 
 ## Limitations
 - External child resources are not fully curated or screened by this app. A parent must supervise and use the external service's child-safety settings.
-- Online AI requires internet, a compatible API provider and the user's own API key; provider usage may cost money.
+- Online AI requires internet and a user-created API key. Google AI Studio may offer limited free usage; quotas, eligibility and pricing can change under Google's terms.
 - No full parental PIN/time-limit/content allowlist is implemented yet.
 - No production signing keystore is configured.
 - A successful CI build does not replace installation and runtime testing on a physical Android phone.
