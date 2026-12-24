@@ -267,17 +267,40 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
     var apiKey by remember { mutableStateOf(SecureKeyStore.read(ctx)) }
     var showSettings by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var modelReady by remember { mutableStateOf(LocalOfflineAI.isDownloaded(ctx)) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
+    var offlineStatus by remember { mutableStateOf(if (modelReady) "অফলাইন AI মডেল প্রস্তুত" else "অফলাইন AI মডেল এখনো ডাউনলোড হয়নি") }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Pale).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("পরিবারের সহকারী 🤖", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(if (apiKey.isNotBlank()) "অনলাইন AI সেটআপ করা আছে" else "সীমিত অফলাইন সহায়তা সক্রিয়", color = Color.Gray, fontSize = 12.sp)
+                Text(if (apiKey.isNotBlank()) "অনলাইন AI সেটআপ করা আছে" else if (modelReady) "প্রকৃত অফলাইন AI প্রস্তুত" else "অফলাইন AI মডেল ডাউনলোড করুন", color = Color.Gray, fontSize = 12.sp)
             }
             IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "সেটিংস", tint = Purple) }
         }
         Column(Modifier.weight(1f).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Pale)) {
-                Text("ইন্টারনেট ছাড়া সীমিত সহায়তা পাওয়া যাবে। পূর্ণ AI উত্তরের জন্য অভিভাবক সেটিংসে নিজের API key যুক্ত করুন।", Modifier.padding(16.dp), color = Ink)
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("ফোনের ভেতরে অফলাইন AI", fontWeight = FontWeight.Bold, color = Ink)
+                    Text(offlineStatus, color = Ink, fontSize = 13.sp)
+                    if (downloading) {
+                        LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
+                        Text("মডেল ডাউনলোড: " + (downloadProgress * 100).toInt() + "%", color = Ink, fontSize = 12.sp)
+                    } else if (!modelReady) {
+                        Text("প্রথমবার প্রায় ৬১৪ MB ডাউনলোড হবে। এরপর ইন্টারনেট ছাড়াই ব্যবহার করা যাবে।", color = Ink, fontSize = 12.sp)
+                        Button(enabled = !busy, onClick = {
+                            downloading = true; busy = true; offlineStatus = "অফলাইন AI মডেল ডাউনলোড হচ্ছে..."
+                            scope.launch {
+                                try {
+                                    LocalOfflineAI.downloadAndInitialize(ctx) { done, total -> downloadProgress = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) }
+                                    modelReady = true; offlineStatus = "অফলাইন AI প্রস্তুত—ইন্টারনেট ছাড়াই প্রশ্ন করুন।"
+                                } catch (e: Exception) { offlineStatus = "ডাউনলোড/চালু করা যায়নি: " + (e.message ?: "আবার চেষ্টা করুন") }
+                                finally { downloading = false; busy = false }
+                            }
+                        }) { Text("অফলাইন AI ডাউনলোড ও চালু করুন") }
+                    } else { Text("মডেল ফোনে সংরক্ষিত। অফলাইন প্রশ্নের জন্য প্রস্তুত।", color = Ink, fontSize = 12.sp) }
+                }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Text(answer, Modifier.padding(16.dp), color = Ink, lineHeight = 22.sp)
@@ -291,14 +314,20 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
                 val q = message.trim()
                 if (q.isNotEmpty()) {
                     message = ""
-                    if (apiKey.isNotBlank()) {
-                        busy = true
-                        scope.launch {
-                            answer = try { withContext(Dispatchers.IO) { askOnline(endpoint, model, apiKey, q) } }
-                            catch (e: Exception) { "অনলাইন AI পাওয়া যায়নি: ${e.message ?: "সংযোগ সমস্যা"}\n\nসীমিত অফলাইন উত্তর: ${localReply(q)}" }
-                            busy = false
-                        }
-                    } else answer = localReply(q)
+                    busy = true
+                    scope.launch {
+                        answer = try {
+                            if (apiKey.isNotBlank()) {
+                                try { withContext(Dispatchers.IO) { askOnline(endpoint, model, apiKey, q) } }
+                                catch (onlineError: Exception) {
+                                    if (modelReady) LocalOfflineAI.ask(ctx, q)
+                                    else "অনলাইন AI পাওয়া যায়নি: " + (onlineError.message ?: "সংযোগ সমস্যা") + "\n\nঅফলাইন AI চালাতে আগে মডেলটি ডাউনলোড করুন।"
+                                }
+                            } else if (modelReady) LocalOfflineAI.ask(ctx, q)
+                            else "প্রকৃত অফলাইন AI চালাতে আগে উপরের অফলাইন AI ডাউনলোড বোতামে চাপ দিন।"
+                        } catch (e: Exception) { "AI চালাতে সমস্যা হয়েছে: " + (e.message ?: "আবার চেষ্টা করুন") }
+                        busy = false
+                    }
                 }
             }) { Icon(Icons.Default.Send, "পাঠান", tint = Purple) }
         }
