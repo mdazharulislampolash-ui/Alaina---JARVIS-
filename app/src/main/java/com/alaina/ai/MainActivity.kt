@@ -96,6 +96,7 @@ private fun ResourceCard(item: ChildResource, onClick: () -> Unit) {
 @Composable
 private fun ChildHome(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    var pendingResource by remember { mutableStateOf<ChildResource?>(null) }
     val resources = listOf(
         ChildResource("নিরাপদ শিশুতোষ ভিডিও", "YouTube Kids খুলুন", "🎈", "https://www.youtubekids.com/"),
         ChildResource("বাংলা ছড়া ও গান", "বাংলা ছড়া, বর্ণ ও শিশুতোষ গান", "🎵", "https://www.youtube.com/results?search_query=বাংলা+শিশুদের+ছড়া+নিরাপদ"),
@@ -107,7 +108,7 @@ private fun ChildHome(modifier: Modifier = Modifier) {
         item { Header("হ্যালো, আলাইনা! 🌸", "শেখা, গল্প আর আনন্দের ছোট্ট জগৎ") }
         item { Text("আজ কী শিখবে বা দেখবে?", Modifier.padding(start = 18.dp, top = 18.dp, bottom = 10.dp), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Ink) }
         items(resources) { item ->
-            ResourceCard(item) { openWeb(ctx, item.url) }
+            ResourceCard(item) { pendingResource = item }
             Spacer(Modifier.height(10.dp))
         }
         item {
@@ -116,6 +117,28 @@ private fun ChildHome(modifier: Modifier = Modifier) {
                     Modifier.padding(16.dp), color = Ink, fontSize = 12.sp)
             }
         }
+    }
+    pendingResource?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingResource = null },
+            title = { Text("অভিভাবকের অনুমতি প্রয়োজন") },
+            text = {
+                Text(
+                    "“${item.title}” খুলতে যাচ্ছেন। বাইরের ভিডিও বা সার্চের সব ফলাফল শিশুদের জন্য উপযুক্ত নাও হতে পারে। আগে একজন অভিভাবক দেখে নিন।",
+                    color = Ink
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingResource = null
+                    openWeb(ctx, item.url)
+                }) { Text("আমি অভিভাবক—খুলুন") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingResource = null }) { Text("বাতিল") }
+            },
+            containerColor = Color.White
+        )
     }
 }
 
