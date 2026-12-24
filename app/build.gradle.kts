@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.alaina.ai"
     compileSdk = 35
-    defaultConfig { applicationId = "com.alaina.ai"; minSdk = 23; targetSdk = 35; versionCode = 4; versionName = "1.3" }
+    defaultConfig { applicationId = "com.alaina.ai"; minSdk = 24; targetSdk = 35; versionCode = 5; versionName = "1.4" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -19,5 +19,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
