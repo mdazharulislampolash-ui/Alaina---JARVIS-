@@ -19,6 +19,15 @@ jobs:
           gradle-version: "8.9"
       - name: Build installable APK
         run: gradle --no-daemon assembleDebug
+      - name: Install test on Android 11 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.alaina.ai 1
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -29,8 +38,8 @@ jobs:
       - name: Publish APK download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4
-          name: Alaina 1.4
+          tag_name: v1.5
+          name: Alaina 1.5
           make_latest: true
           fail_on_unmatched_files: true
           files: app/build/outputs/apk/debug/app-debug.apk
