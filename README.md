@@ -1,15 +1,20 @@
-# Alaina AI — Android starter
+# Alaina AI
 
-A Bengali-first family companion app prototype.
+A Bengali-first Android family companion app.
 
-## Included
-- Child area with curated links to YouTube Kids and educational resources.
-- Bengali bedtime story cards.
-- Family assistant screen with a local demo conversation UI.
-- Android APK build through GitHub Actions.
+## Current features
+- Child learning area with parent-confirmation before opening external resources.
+- External learning destinations: YouTube Kids, British Council LearnEnglish Kids, NASA Climate Kids, and Khan Academy Kids.
+- Eight Bengali educational stories.
+- Online family assistant using an OpenAI-compatible HTTPS chat-completions endpoint. The user supplies their own API endpoint, model and API key in parent settings; the key is encrypted at rest with Android Keystore.
+- Offline keyword-based Bengali help for common topics. This is a limited fallback, not an on-device large language model.
 
 ## Build
-Push to `main` or run the **Build Android APK** workflow manually. Download the `alaina-debug-apk` artifact from the workflow run.
+GitHub Actions builds the debug APK on pushes to main. The artifact is for installation/testing, not a signed production release.
 
-## Important
-The assistant screen is currently a UI prototype; live AI answers require a securely hosted backend and an API credential. Never place private API keys in the Android app. Video links open external services and their availability/content are controlled by those services.
+## Limitations
+- External child resources are not fully curated or screened by this app. A parent must supervise and use the external service's child-safety settings.
+- Online AI requires internet, a compatible API provider and the user's own API key; provider usage may cost money.
+- No full parental PIN/time-limit/content allowlist is implemented yet.
+- No production signing keystore is configured.
+- A successful CI build does not replace installation and runtime testing on a physical Android phone.
