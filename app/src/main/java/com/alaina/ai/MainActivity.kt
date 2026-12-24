@@ -305,10 +305,16 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
             title = { Text("অভিভাবক সেটিংস") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("OpenAI-compatible HTTPS API তথ্য দিন। API ব্যবহারকারীর নিজস্ব খরচ/নীতির অধীন।", fontSize = 12.sp, color = Color.Gray)
+                    Text("সহজ সেটআপ: Google AI Studio থেকে নিজের Gemini API key তৈরি করুন। নতুন key তৈরি করতে নিচের বোতাম চাপুন।", fontSize = 12.sp, color = Color.Gray)
+                    TextButton(onClick = {
+                        endpoint = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+                        model = "gemini-3.8-flash"
+                        openWeb(ctx, "https://aistudio.google.com/app/apikey")
+                    }) { Text("১) Gemini API key তৈরি করুন") }
+                    Text("Google-এ সাইন ইন করে Create API key চাপুন, key কপি করে নিচে বসান। API-র ফ্রি ব্যবহারে সীমা থাকতে পারে; ব্যবহার/বিলিং Google-এর নিয়মে হবে।", fontSize = 11.sp, color = Color.Gray)
                     OutlinedTextField(endpoint, { endpoint = it }, label = { Text("API URL") }, singleLine = true)
                     OutlinedTextField(model, { model = it }, label = { Text("মডেল") }, singleLine = true)
-                    OutlinedTextField(apiKey, { apiKey = it }, label = { Text("API key") }, singleLine = true)
+                    OutlinedTextField(apiKey, { apiKey = it }, label = { Text("API key এখানে পেস্ট করুন") }, singleLine = true)
                 }
             },
             confirmButton = { TextButton(onClick = {
