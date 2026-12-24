@@ -261,7 +261,7 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
     val prefs = remember { ctx.getSharedPreferences("alaina_settings", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("আসসালামু আলাইকুম! আমি আলাইনা। অনলাইন AI চালাতে অভিভাবক সেটিংসে API তথ্য দিন। ইন্টারনেট না থাকলেও সীমিত অফলাইন সহায়তা পাবেন।") }
+    var answer by remember { mutableStateOf("আসসালামু আলাইকুম! আমি আলাইনা। অনলাইন AI চালাতে অভিভাবক সেটিংসে Gemini API key দিন। ইন্টারনেট না থাকলে সীমিত অফলাইন সহায়তা পাবেন।") }
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://api.openai.com/v1/chat/completions") ?: "") }
     var model by remember { mutableStateOf(prefs.getString("model", "gpt-4o-mini") ?: "gpt-4o-mini") }
     var apiKey by remember { mutableStateOf(SecureKeyStore.read(ctx)) }
@@ -271,7 +271,7 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().background(Pale).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("পরিবারের সহকারী 🤖", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text(if (apiKey.isBlank()) "অফলাইন সহকারী সক্রিয়" else "অনলাইন AI সেটআপ করা আছে", color = Color.Gray, fontSize = 12.sp)
+                Text(if (apiKey.isBlank()) "সীমিত অফলাইন সহায়তা সক্রিয়" else "অনলাইন AI সেটআপ করা আছে", color = Color.Gray, fontSize = 12.sp)
             }
             IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "সেটিংস", tint = Purple) }
         }
