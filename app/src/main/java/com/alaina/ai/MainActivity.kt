@@ -285,7 +285,7 @@ private fun AssistantHome(modifier: Modifier = Modifier) {
                     Text("ফোনের ভেতরে অফলাইন AI", fontWeight = FontWeight.Bold, color = Ink)
                     Text(offlineStatus, color = Ink, fontSize = 13.sp)
                     if (downloading) {
-                        LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = downloadProgress, modifier = Modifier.fillMaxWidth())
                         Text("মডেল ডাউনলোড: " + (downloadProgress * 100).toInt() + "%", color = Ink, fontSize = 12.sp)
                     } else if (!modelReady) {
                         Text("প্রথমবার প্রায় ৬১৪ MB ডাউনলোড হবে। এরপর ইন্টারনেট ছাড়াই ব্যবহার করা যাবে।", color = Ink, fontSize = 12.sp)
